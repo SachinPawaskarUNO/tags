@@ -16,6 +16,7 @@ if (config('tags.manager.enabled') === true) {
         ->group(function (): void {
             Route::get('/', [TagManagerController::class, 'index'])->name('index');
             Route::post('/', [TagManagerController::class, 'store'])->name('store');
+            Route::patch('{tag}', [TagManagerController::class, 'update'])->whereNumber('tag')->name('update');
             Route::delete('{tag}', [TagManagerController::class, 'destroy'])->whereNumber('tag')->name('destroy');
         });
 }

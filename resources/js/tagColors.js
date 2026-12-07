@@ -14,21 +14,26 @@ export const tagColors = {
     purple: { chip: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-200', swatch: 'bg-purple-500' },
 };
 
-// Chip classes for a palette color, in either mode. Anything else (no color, or a hex color
-// from advanced mode) is gray, and chipStyle() colors hex chips on top.
+// Chip classes for a palette color, in either mode, with a 1px border in the chip's text color at
+// 12% opacity, so every chip gets an edge that suits its fill. Anything else (no color, or a hex
+// color from advanced mode) is gray, and chipStyle() colors hex chips on top.
 export function chipClass(color) {
-    return (tagColors[color] ?? tagColors.gray).chip;
+    const palette = tagColors[color] ?? tagColors.gray;
+
+    return `border border-current/[0.12] ${palette.chip}`;
 }
 
-// Inline styles for a hex color from advanced mode's color picker, e.g. '#eb5e41', with black
-// or white text, whichever is easier to read. Palette colors and no color get none.
+// Mix custom hex colors with the theme background for the fill and foreground for the text.
 export function chipStyle(color) {
     if (!/^#[0-9a-f]{6}$/i.test(color ?? '')) {
         return undefined;
     }
 
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-    const light = (r * 299 + g * 587 + b * 114) / 1000 > 150;
+    const surface = 'var(--background, var(--tags-background, white))';
+    const ink = 'var(--foreground, var(--tags-foreground, black))';
 
-    return { backgroundColor: color, color: light ? '#000' : '#fff' };
+    return {
+        backgroundColor: `color-mix(in srgb, ${color} 14%, ${surface})`,
+        color: `color-mix(in srgb, ${color} 45%, ${ink})`,
+    };
 }

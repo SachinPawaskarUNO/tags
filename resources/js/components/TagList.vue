@@ -17,7 +17,7 @@ const items = computed(() => props.tags.map((tag) => (typeof tag === 'string' ? 
         <li
             v-for="tag in items"
             :key="tag.name"
-            :class="['inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm', chipClass(tag.color)]"
+            :class="['inline-flex items-center gap-1 rounded-full border border-current/[0.12] px-3 py-1 text-sm', chipClass(tag.color)]"
             :style="chipStyle(tag.color)"
         >
             <component :is="icons[tag.icon]" v-if="icons[tag.icon]" class="size-3.5" aria-hidden="true" />

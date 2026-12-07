@@ -16,7 +16,7 @@ use Inertia\Response;
 use RuntimeException;
 use spawaskar\Tags\Models\Tag;
 
-// The tag manager page: every tag, with the New tag popup and a delete button for each.
+// The tag manager page: every tag, with the New tag popup and edit and delete buttons for each.
 class TagManagerController
 {
     /**
@@ -45,6 +45,7 @@ class TagManagerController
                 'modelType' => $tag->model_type,
                 'model' => $tag->model_type === null ? null : class_basename(Relation::getMorphedModel($tag->model_type) ?? $tag->model_type),
                 'uses' => (int) $tag->getAttribute('uses'),
+                'updateUrl' => route('tags.manager.update', $tag->id),
                 'deleteUrl' => route('tags.manager.destroy', $tag->id),
             ]);
 
@@ -86,17 +87,7 @@ class TagManagerController
         /** @var array{name: string, description?: string|null, color?: string|null, icon?: string|null, modelType?: string|null} $validated */
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:32', $unique],
-            'description' => ['nullable', 'string', 'max:'.Tag::MAX_DESCRIPTION_LENGTH],
-            'color' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) use ($model): void {
-                if (! is_string($value) || ! $model::isValidColor($value)) {
-                    $fail('The color must be a hex color like #eb5e41.');
-                }
-            }],
-            'icon' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) use ($model): void {
-                if (! is_string($value) || ! $model::isValidIcon($value)) {
-                    $fail('The icon is not one of the enabled icons.');
-                }
-            }],
+            ...$this->detailRules($model),
             'modelType' => [
                 $model::recordsModelType() ? 'required' : 'nullable',
                 'string',
@@ -127,6 +118,54 @@ class TagManagerController
     }
 
     /**
+     * Edit a tag's name, description, color, and icon from the Edit tag popup. A tag stays on its
+     * model, so the model can't change. With teams on, only the user's team's tags can be edited:
+     * another team's tag is a 404.
+     */
+    public function update(Request $request, int $tag): RedirectResponse
+    {
+        $model = Tag::modelClass();
+        $team = $this->team($request);
+        $found = $model::query()->forTeam($team)->findOrFail($tag);
+
+        $request->merge(['name' => Tag::normalizeName((string) $request->string('name'))]);
+
+        // The name only needs to be unique among the tag's own model's tags (and the team's), and
+        // the tag can keep its own name.
+        $unique = Rule::unique((new $model)->getTable(), 'name')->ignore($found->id);
+
+        if ($model::recordsModelType()) {
+            $unique->where('model_type', $found->model_type);
+        }
+
+        if ($team !== null) {
+            $unique->where('team_id', $team);
+        }
+
+        /** @var array{name: string, description?: string|null, color?: string|null, icon?: string|null} $validated */
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:32', $unique],
+            ...$this->detailRules($model),
+        ]);
+
+        $description = trim((string) ($validated['description'] ?? ''));
+
+        $attributes = [
+            'name' => $validated['name'],
+            'description' => $description === '' ? null : $description,
+            'color' => $validated['color'] ?? null,
+        ];
+
+        if ($model::recordsModelType()) {
+            $attributes['icon'] = $validated['icon'] ?? null;
+        }
+
+        $found->update($attributes);
+
+        return redirect()->route('tags.manager.index');
+    }
+
+    /**
      * Delete a tag, removing it from every model it's on. With teams on, only the user's team's
      * tags can be deleted: another team's tag is a 404.
      */
@@ -140,6 +179,29 @@ class TagManagerController
         });
 
         return redirect()->route('tags.manager.index');
+    }
+
+    /**
+     * The rules for a tag's description, color, and icon, for creating and editing a tag.
+     *
+     * @param  class-string<Tag>  $model
+     * @return array<string, list<string|Closure>>
+     */
+    protected function detailRules(string $model): array
+    {
+        return [
+            'description' => ['nullable', 'string', 'max:'.Tag::MAX_DESCRIPTION_LENGTH],
+            'color' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) use ($model): void {
+                if (! is_string($value) || ! $model::isValidColor($value)) {
+                    $fail('The color must be a hex color like #eb5e41.');
+                }
+            }],
+            'icon' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) use ($model): void {
+                if (! is_string($value) || ! $model::isValidIcon($value)) {
+                    $fail('The icon is not one of the enabled icons.');
+                }
+            }],
+        ];
     }
 
     /**

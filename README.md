@@ -471,7 +471,7 @@ With every icon offered, the server accepts any name in Lucide's format but does
 
 #### Tag manager page
 
-In advanced mode, the package can add a page that lists every tag with its color, icon, description, model, and how many items it's on. Users can search the tags, show only unused ones (tags that aren't on anything), create new ones with the **New tag** popup, and delete them. Deleting a tag removes it from everything it's on.
+In advanced mode, the package can add a page that lists every tag with its color, icon, description, model, and how many items it's on. Users can search the tags, show only one model's tags with the model dropdown, show only unused ones (tags that aren't on anything), create new ones with the **New tag** popup, edit them with the pencil icon, and delete them with the red trash icon. The edit popup changes a tag's name, description, color, and icon, but not its model, and the tag stays on everything it's on. Deleting a tag removes it from everything it's on.
 
 The page uses Inertia, so install it if your app doesn't have it yet (the Laravel Vue starter kit already does):
 
@@ -491,7 +491,7 @@ Publish the config with `--tag="tags-config"` and turn the page on:
 ],
 ```
 
-`path` is the page's URL. Anyone who can open the page can delete tags, so keep `auth` in `middleware`, or use your own admin middleware. The routes are named `tags.manager.index`, `tags.manager.store`, and `tags.manager.destroy`, so you can link to the page with `route('tags.manager.index')`.
+`path` is the page's URL. Anyone who can open the page can edit and delete tags, so keep `auth` in `middleware`, or use your own admin middleware. The routes are named `tags.manager.index`, `tags.manager.store`, `tags.manager.update`, and `tags.manager.destroy`, so you can link to the page with `route('tags.manager.index')`.
 
 `component` is the Inertia page the route renders. Create it in your app, wrapping the published `TagManagerPage` in your own layout:
 
@@ -559,7 +559,7 @@ Tag::setColors($request->input('colors', []), Post::class, $team->id);
 
 Without a team, these use every team's tags, so `setColors()` could change another team's tag with the same name.
 
-The tag manager page only shows, creates, and deletes the logged-in user's current team's tags, from their `current_team_id` attribute. If your users keep their current team in another attribute, set it in `manager.team`:
+The tag manager page only shows, creates, edits, and deletes the logged-in user's current team's tags, from their `current_team_id` attribute. If your users keep their current team in another attribute, set it in `manager.team`:
 
 ```php
 'manager' => [

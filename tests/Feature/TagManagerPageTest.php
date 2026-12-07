@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use spawaskar\Tags\Models\Tag;
@@ -58,6 +59,7 @@ it('lists every tag with its details and how many models use it', function () {
         ->assertJsonPath('props.tags.2.color', '#eb5e41')
         ->assertJsonPath('props.tags.2.icon', 'star')
         ->assertJsonPath('props.tags.2.model', 'TestModel')
+        ->assertJsonPath('props.tags.2.updateUrl', route('tags.manager.update', Tag::where('name', 'unused')->firstOrFail()->id))
         ->assertJsonPath('props.models.0.label', 'TestModel');
 });
 
@@ -130,6 +132,151 @@ it('refuses colors, icons, and models that are not allowed', function () {
     // Assert
     $response->assertSessionHasErrors(['color', 'icon', 'modelType']);
     expect(Tag::count())->toBe(0);
+});
+
+it('edits a tag\'s name, description, color, and icon', function () {
+    // Arrange
+    useAdvancedMode();
+    enableTagManager();
+    $modelType = (new TestModel)->getMorphClass();
+    $tag = Tag::create(['name' => 'pottery', 'description' => 'Old', 'color' => 'red', 'icon' => 'flag', 'model_type' => $modelType]);
+
+    // Act
+    $response = $this->patch(route('tags.manager.update', $tag->id), [
+        'name' => ' Ceramics ',
+        'description' => 'Clay fragments',
+        'color' => '#eb5e41',
+        'icon' => 'star',
+    ]);
+
+    // Assert
+    $response->assertRedirect(route('tags.manager.index'));
+    $tag->refresh();
+    expect($tag->name)->toBe('ceramics')
+        ->and($tag->description)->toBe('Clay fragments')
+        ->and($tag->color)->toBe('#eb5e41')
+        ->and($tag->icon)->toBe('star')
+        ->and($tag->model_type)->toBe($modelType);
+});
+
+it('keeps an edited tag on its items and on its model', function () {
+    // Arrange
+    useAdvancedMode();
+    config(['tags.models' => [TestModel::class]]);
+    enableTagManager();
+    $model = TestModel::create(['name' => 'Example'])->attachTags('pottery');
+    $tag = Tag::where('name', 'pottery')->firstOrFail();
+    $modelType = $tag->model_type;
+
+    // Act
+    $this->patch(route('tags.manager.update', $tag->id), ['name' => 'ceramics', 'modelType' => 'App\Models\Other'])
+        ->assertSessionHasNoErrors();
+
+    // Assert
+    expect($model->tags()->pluck('name')->all())->toBe(['ceramics'])
+        ->and($tag->refresh()->model_type)->toBe($modelType);
+});
+
+it('clears a description that is left blank', function () {
+    // Arrange
+    enableTagManager();
+    $tag = Tag::create(['name' => 'pottery', 'description' => 'Old']);
+
+    // Act
+    $this->patch(route('tags.manager.update', $tag->id), ['name' => 'pottery', 'description' => '  '])
+        ->assertSessionHasNoErrors();
+
+    // Assert
+    expect($tag->refresh()->description)->toBeNull();
+});
+
+it('lets a tag keep its own name when other details change', function () {
+    // Arrange
+    enableTagManager();
+    $tag = Tag::create(['name' => 'pottery']);
+
+    // Act
+    $response = $this->patch(route('tags.manager.update', $tag->id), ['name' => 'Pottery', 'color' => 'blue']);
+
+    // Assert
+    $response->assertSessionHasNoErrors();
+    expect($tag->refresh()->color)->toBe('blue');
+});
+
+it('refuses to rename a tag to a name its model already has', function () {
+    // Arrange
+    useAdvancedMode();
+    enableTagManager();
+    $modelType = (new TestModel)->getMorphClass();
+    Tag::create(['name' => 'pottery', 'model_type' => $modelType]);
+    $bone = Tag::create(['name' => 'bone', 'model_type' => $modelType]);
+
+    // Act
+    $response = $this->patch(route('tags.manager.update', $bone->id), ['name' => 'POTTERY']);
+
+    // Assert
+    $response->assertSessionHasErrors('name');
+    expect($bone->refresh()->name)->toBe('bone');
+});
+
+it('lets a tag take a name another model has', function () {
+    // Arrange
+    useAdvancedMode();
+    enableTagManager();
+    Tag::create(['name' => 'pottery', 'model_type' => 'App\Models\Other']);
+    $bone = Tag::create(['name' => 'bone', 'model_type' => (new TestModel)->getMorphClass()]);
+
+    // Act
+    $response = $this->patch(route('tags.manager.update', $bone->id), ['name' => 'pottery']);
+
+    // Assert
+    $response->assertSessionHasNoErrors();
+    expect($bone->refresh()->name)->toBe('pottery');
+});
+
+it('refuses a blank name, and colors and icons that are not allowed, when editing', function () {
+    // Arrange
+    useAdvancedMode();
+    enableTagManager();
+    $tag = Tag::create(['name' => 'pottery', 'model_type' => (new TestModel)->getMorphClass()]);
+
+    // Act
+    $response = $this->patch(route('tags.manager.update', $tag->id), [
+        'name' => '   ',
+        'color' => 'not-a-color',
+        'icon' => 'Not an icon!',
+    ]);
+
+    // Assert
+    $response->assertSessionHasErrors(['name', 'color', 'icon']);
+    expect($tag->refresh()->name)->toBe('pottery');
+});
+
+it('returns not found when editing a tag that does not exist', function () {
+    // Arrange
+    enableTagManager();
+
+    // Act
+    $response = $this->patch(route('tags.manager.update', 999), ['name' => 'pottery']);
+
+    // Assert
+    $response->assertNotFound();
+});
+
+it('only edits the logged-in user\'s team\'s tags', function () {
+    // Arrange
+    useTeams();
+    enableTagManager();
+    $this->actingAs(new GenericUser(['id' => 1, 'current_team_id' => 1]));
+    $mine = Tag::create(['name' => 'pottery', 'team_id' => 1]);
+    $theirs = Tag::create(['name' => 'pottery', 'team_id' => 2]);
+
+    // Act and assert
+    $this->patch(route('tags.manager.update', $theirs->id), ['name' => 'ceramics'])->assertNotFound();
+    $this->patch(route('tags.manager.update', $mine->id), ['name' => 'ceramics'])->assertSessionHasNoErrors();
+
+    expect($theirs->refresh()->name)->toBe('pottery')
+        ->and($mine->refresh()->name)->toBe('ceramics');
 });
 
 it('deletes a tag and removes it from every model', function () {

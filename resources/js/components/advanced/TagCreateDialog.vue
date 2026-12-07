@@ -4,18 +4,21 @@ let nextId = 0;
 </script>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import TagColorPicker from './TagColorPicker.vue';
 import TagIconPicker from './TagIconPicker.vue';
 
 // A popup for creating a tag in advanced mode, with a name, description, color, icon, and model.
 // It doesn't save anything: Create emits the new tag, for TagInputAdvanced to add to the form or
-// TagManagerPage to save.
+// TagManagerPage to save. Given a tag, it edits that tag instead: it starts with the tag's details,
+// the model can't change, and Save emits the changes as update.
 
 const open = defineModel('open', { type: Boolean, default: false });
 
 const props = defineProps({
+    // A tag to edit, with name, description, color, icon, and modelType. Without one, the popup creates a tag.
+    tag: { type: Object, default: null },
     // The name to start with, e.g. what the user typed.
     initialName: { type: String, default: '' },
     // The model type to start with, e.g. the page's model. Without it, or if it isn't one of
@@ -35,14 +38,17 @@ const props = defineProps({
     maxDescriptionLength: { type: Number, default: 255 },
 });
 
-const emit = defineEmits(['create']);
+const emit = defineEmits(['create', 'update']);
+
+const editing = computed(() => props.tag !== null);
 
 const id = `tag-create-${nextId++}`;
 
 // Match Tag::normalizeName() on the server.
 const normalize = (name) => name.trim().toLowerCase();
 
-const blank = () => ({
+// What a new tag starts with.
+const blankTag = () => ({
     name: props.initialName,
     description: '',
     color: null,
@@ -51,6 +57,18 @@ const blank = () => ({
         ? props.initialModel
         : (props.models[0]?.value ?? null),
 });
+
+// What the popup starts with: the tag being edited, or a new tag.
+const blank = () =>
+    props.tag
+        ? {
+              name: props.tag.name,
+              description: props.tag.description ?? '',
+              color: props.tag.color ?? null,
+              icon: props.tag.icon ?? null,
+              modelType: props.tag.modelType ?? null,
+          }
+        : blankTag();
 
 const form = ref(blank());
 
@@ -73,7 +91,10 @@ function submit() {
         return;
     }
 
-    const taken = Array.isArray(props.existing) ? props.existing : (props.existing[form.value.modelType] ?? []);
+    // When editing, the tag's own name isn't taken.
+    const taken = (Array.isArray(props.existing) ? props.existing : (props.existing[form.value.modelType] ?? [])).filter(
+        (existing) => !editing.value || existing !== normalize(props.tag.name),
+    );
 
     if (taken.includes(name)) {
         error.value = `A tag named "${name}" already exists${props.models.length > 0 ? ' for this model' : ''}.`;
@@ -81,7 +102,7 @@ function submit() {
         return;
     }
 
-    emit('create', {
+    emit(editing.value ? 'update' : 'create', {
         name,
         description: form.value.description.trim() || null,
         color: form.value.color,
@@ -101,7 +122,7 @@ function submit() {
                 :aria-describedby="undefined"
                 class="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-input bg-background p-6 text-foreground shadow-lg"
             >
-                <DialogTitle class="text-lg font-semibold">New tag</DialogTitle>
+                <DialogTitle class="text-lg font-semibold">{{ editing ? 'Edit tag' : 'New tag' }}</DialogTitle>
 
                 <form class="mt-4 space-y-4 text-sm" @submit.prevent="submit">
                     <div class="space-y-1">
@@ -141,7 +162,7 @@ function submit() {
                         <select
                             :id="`${id}-model`"
                             v-model="form.modelType"
-                            :disabled="lockModel"
+                            :disabled="lockModel || editing"
                             class="w-full rounded-md border border-input bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <option v-for="model in models" :key="model.value" :value="model.value">
@@ -159,7 +180,7 @@ function submit() {
                             </button>
                         </DialogClose>
                         <button type="submit" class="rounded-md bg-primary px-3 py-2 text-primary-foreground hover:bg-primary/90">
-                            Create
+                            {{ editing ? 'Save' : 'Create' }}
                         </button>
                     </div>
                 </form>

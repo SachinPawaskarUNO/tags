@@ -60,7 +60,7 @@ return [
     ],
 
     /*
-     * The tag manager page, for listing, searching, creating, and deleting tags in advanced mode.
+     * The tag manager page, for listing, searching, creating, editing, and deleting tags in advanced mode.
      * It's an Inertia page, so it needs inertiajs/inertia-laravel and the page component from
      * the README's tag manager section. The routes are only registered when it's enabled.
      */
@@ -70,14 +70,14 @@ return [
         // The URL the page is at, e.g. 'admin/tags'.
         'path' => 'tags',
 
-        // Keep auth (or your own admin middleware), since anyone who can open the page can delete tags.
+        // Keep auth (or your own admin middleware), since anyone who can open the page can edit and delete tags.
         'middleware' => ['web', 'auth'],
 
         // The Inertia page component to render, e.g. resources/js/pages/tags/Manager.vue.
         'component' => 'tags/Manager',
 
         // With teams on, the attribute on the logged-in user that holds their current team.
-        // The page only shows, creates, and deletes that team's tags.
+        // The page only shows, creates, edits, and deletes that team's tags.
         'team' => 'current_team_id',
     ],
 
