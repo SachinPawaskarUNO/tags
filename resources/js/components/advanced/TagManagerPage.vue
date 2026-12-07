@@ -1,6 +1,6 @@
 <script setup>
 import { router } from '@inertiajs/vue3';
-import { Pencil, Trash } from '@lucide/vue';
+import { ChevronDown, Pencil, Trash } from '@lucide/vue';
 import {
     AlertDialogAction,
     AlertDialogCancel,
@@ -10,6 +10,11 @@ import {
     AlertDialogPortal,
     AlertDialogRoot,
     AlertDialogTitle,
+    PopoverClose,
+    PopoverContent,
+    PopoverPortal,
+    PopoverRoot,
+    PopoverTrigger,
 } from 'reka-ui';
 import { computed, ref } from 'vue';
 import { chipClass, chipStyle } from '../../tagColors.js';
@@ -125,27 +130,47 @@ function confirmDelete() {
                 placeholder="Search tags..."
                 class="min-w-48 flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/50"
             />
-            <select
-                v-if="models.length > 0"
-                v-model="modelFilter"
-                aria-label="Filter by model"
-                class="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50"
-            >
-                <option value="">All models</option>
-                <option v-for="model in models" :key="model.value" :value="model.value">{{ model.label }}</option>
-            </select>
-            <label class="inline-flex items-center gap-2 text-sm">
-                <input v-model="unusedOnly" type="checkbox" class="size-4 rounded border-input" />
-                Unused only
-            </label>
-            <button
-                v-if="filtering"
-                type="button"
-                class="rounded-md border border-input px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground"
-                @click="clearFilters"
-            >
-                Clear filters
-            </button>
+            <PopoverRoot>
+                <PopoverTrigger as-child>
+                    <button
+                        type="button"
+                        class="group inline-flex items-center gap-2 rounded-md border border-input px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        :class="{ 'bg-accent text-accent-foreground': filtering }"
+                    >
+                        Filters<span v-if="filtering" class="sr-only"> active</span>
+                        <ChevronDown class="size-4 group-data-[state=open]:rotate-180" aria-hidden="true" />
+                    </button>
+                </PopoverTrigger>
+                <PopoverPortal>
+                    <PopoverContent
+                        align="end"
+                        :side-offset="4"
+                        class="z-50 grid w-52 gap-3 rounded-md border border-input bg-popover p-3 text-sm text-popover-foreground shadow-md"
+                    >
+                        <PopoverClose as-child>
+                            <button
+                                type="button"
+                                :disabled="!filtering"
+                                class="justify-self-end rounded px-1 py-0.5 text-xs font-medium text-muted-foreground enabled:hover:text-foreground enabled:hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                                @click="clearFilters"
+                            >
+                                Clear filters
+                            </button>
+                        </PopoverClose>
+                        <label v-if="models.length > 0" class="grid gap-1">
+                            Model
+                            <select v-model="modelFilter" class="w-full rounded-md border border-input bg-background px-2 py-1.5">
+                                <option value="">All models</option>
+                                <option v-for="model in models" :key="model.value" :value="model.value">{{ model.label }}</option>
+                            </select>
+                        </label>
+                        <label class="inline-flex items-center gap-2">
+                            <input v-model="unusedOnly" type="checkbox" class="size-4 rounded border-input" />
+                            Unused only
+                        </label>
+                    </PopoverContent>
+                </PopoverPortal>
+            </PopoverRoot>
             <button
                 type="button"
                 class="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90"
